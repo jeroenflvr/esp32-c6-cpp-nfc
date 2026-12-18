@@ -1,8 +1,7 @@
 # esp32-c6-cpp-nfc
 
 Native ESP-IDF firmware for a XIAO ESP32-C6 and an RC522 reader. A PC sends
-USB serial commands to read and write NDEF messages on NTAG213 tags. The
-ESP32-C5 build retains the original LED blink example from the [template](https://github.com/jeroenflvr/xiao-esp32-starter).
+USB serial commands to read and write NDEF messages on NTAG213 tags.
 
 ## Wiring
 
@@ -25,14 +24,14 @@ are on PATH; use PowerShell or Command Prompt. On Linux and macOS the command
 is `python3`. ESP-IDF does not support spaces in the project or IDF paths.
 
 Install the host prerequisites for your system from Espressif's
-[setup guide](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32c5/get-started/linux-macos-setup-legacy.html).
+[setup guide](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32c6/get-started/linux-macos-setup-legacy.html).
 For example, Debian/Ubuntu may require `python3-venv`, `libffi-dev`,
 `libssl-dev` and `libusb-1.0-0`; macOS requires Xcode Command Line Tools.
 Windows users should follow the next section instead.
 
 ### Windows: install the ESP-IDF Installation Manager (EIM) with winget
 
-Espressif's [Windows guide](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32c5/get-started/windows-setup.html)
+Espressif's [Windows guide](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32c6/get-started/windows-setup.html)
 recommends the EIM command-line tool, which checks and installs the Windows
 host prerequisites (Git, Python, USB drivers). It is distributed through
 [winget](https://learn.microsoft.com/windows/package-manager/winget/), which
@@ -83,18 +82,17 @@ task flash PORT=COM3
 ```
 
 `task setup` downloads ESP-IDF and installs its required compilers, build
-tools and Python packages for both chips into the project's ignored `.tools/`
+tools and Python packages for the ESP32-C6 into the project's ignored `.tools/`
 directory. It may take several minutes and needs internet access and disk
 space. Rerun it to repair missing tool installations. Task, Git, Python and
 the operating-system packages above must be installed first.
 
-The default board is ESP32-C6. Select a port if necessary; to build the
-original C5 LED example, select that board explicitly:
+Select a port if necessary:
 
 ```text
 task build
-task flash BOARD=esp32c6 PORT=COM3
-task flash:monitor BOARD=esp32c5 PORT=/dev/ttyACM0
+task flash PORT=COM3
+task flash:monitor PORT=/dev/ttyACM0
 ```
 
 Port autodetection is used if `PORT` is omitted. Linux users may need serial
@@ -103,18 +101,17 @@ pressing RESET, release BOOT, then retry. Exit the monitor with Ctrl+].
 
 `task --list` shows all commands. Install the PC dependencies below before
 running `task test`.
-`task menuconfig BOARD=esp32c6` changes
-that board's configuration; `task clean` cleans its build. Builds and
-`sdkconfig` files are isolated under `build/esp32c5` and `build/esp32c6`.
-Configuration there is local and ignored: use `sdkconfig.defaults` and the
-per-target defaults to share project configuration. Changing defaults does not
-override settings already saved in a board's `sdkconfig`. On an existing C6
-configuration, use `task menuconfig BOARD=esp32c6` to select the default UART
+`task menuconfig` changes the firmware configuration; `task clean` cleans the
+build. The build and its `sdkconfig` are under `build/esp32c6`.
+Configuration there is local and ignored: use `sdkconfig.defaults` and
+`sdkconfig.defaults.esp32c6` to share project configuration. Changing defaults
+does not override settings already saved in `sdkconfig`. On an existing
+configuration, use `task menuconfig` to select the default UART
 as the primary console and **None** as the secondary console; the NFC protocol
 needs exclusive use of USB Serial/JTAG.
 
 The default configuration enables ESP-IDF's performance compiler optimization,
-uses 8 MB flash for C5 and 4 MB for C6, and leaves other IDF defaults intact.
+uses 4 MB flash, and leaves other IDF defaults intact.
 The minimal build includes only declared component dependencies. The RC522
 component is downloaded automatically during the first build.
 
@@ -130,6 +127,7 @@ python scripts\nfc.py --port COM3 read
 python scripts\nfc.py --port COM3 read-text
 python scripts\nfc.py --port COM3 read-uri
 python scripts\nfc.py --port COM3 write-text 04010203040506 "Hello"
+python scripts\nfc.py --port COM3 write-uri 04010203040506 https://nes.rocks
 python scripts\nfc.py --port COM3 write-hex 04010203040506 D101055402656E4869
 ```
 
@@ -139,10 +137,12 @@ not just its payload. The firmware treats those bytes as opaque and does not
 validate NDEF records. `write-text` creates one UTF-8 English text record;
 `read-text` prints the text of each text record on the tag, one per line, and
 fails if there is none. `read-uri` does the same for URI records, expanding
-the prefix code (for example `04` to `https://`).
+the prefix code (for example `04` to `https://`). `write-uri` creates one URI
+record, using the longest matching prefix code.
 An NDEF message can contain at most 142 bytes (135 bytes of text for
-`write-text`), less any space used by TLVs before the NDEF TLV (137 bytes
-with the NXP factory Lock Control TLV).
+`write-text`, about 138 bytes after the prefix for `write-uri`), less any
+space used by TLVs before the NDEF TLV (137 bytes with the NXP factory Lock
+Control TLV).
 
 Only already NDEF-formatted, unprotected NTAG213 tags are supported; no
 formatting, password authentication, lock-bit changes, or other tag families
@@ -191,12 +191,8 @@ record, so `Hi` becomes `D101055402656E4869`.
 
 URI payload: a prefix code followed by the rest of the URI. Common codes are
 `00` (no prefix), `01` `http://www.`, `02` `https://www.`, `03` `http://`,
-`04` `https://`, `05` `tel:` and `06` `mailto:`. For `https://nes.rocks`:
-
-```powershell
-python -c "u = 'nes.rocks'.encode(); print((b'\xd1\x01' + bytes([len(u) + 1]) + b'U\x04' + u).hex().upper())"
-python scripts\nfc.py --port COM3 write-hex 04010203040506 D1010A55046E65732E726F636B73
-```
+`04` `https://`, `05` `tel:` and `06` `mailto:`. `write-uri` builds this
+record, so `https://nes.rocks` becomes `D1010A55046E65732E726F636B73`.
 
 References:
 
@@ -237,5 +233,4 @@ configure: GPIO3 low enables it; GPIO14 selects the onboard antenna when low
 or the external antenna when high. Consult the board documentation for your
 hardware before enabling the radio.
 
-Board references: [C5](https://wiki.seeedstudio.com/xiao_esp32c5_getting_started/)
-and [C6](https://wiki.seeedstudio.com/xiao_esp32c6_getting_started/).
+Board reference: [XIAO ESP32-C6](https://wiki.seeedstudio.com/xiao_esp32c6_getting_started/).

@@ -4,7 +4,6 @@ vars:
   PYTHON: '{{if eq OS "windows"}}python{{else}}python3{{end}}'
 
 env:
-  BOARD: '{{.BOARD | default "esp32c6"}}'
   PORT: '{{.PORT | default ""}}'
 
 tasks:
@@ -21,12 +20,12 @@ tasks:
       - '{{.PYTHON}} scripts/init.py'
 
   setup:
-    desc: Install the pinned ESP-IDF and its tools for both boards
+    desc: Install the pinned ESP-IDF and its ESP32-C6 tools
     cmds:
       - '{{.PYTHON}} scripts/idf.py setup'
 
   build:
-    desc: Build firmware (BOARD=esp32c5 or esp32c6)
+    desc: Build firmware
     cmds:
       - '{{.PYTHON}} scripts/idf.py build'
 
@@ -46,7 +45,7 @@ tasks:
       - '{{.PYTHON}} scripts/idf.py flash-monitor'
 
   menuconfig:
-    desc: Configure the selected board
+    desc: Configure the firmware
     cmds:
       - '{{.PYTHON}} scripts/idf.py menuconfig'
 
@@ -56,6 +55,6 @@ tasks:
       - '{{.PYTHON}} -m unittest discover -s tests'
 
   clean:
-    desc: Clean the selected board's build outputs
+    desc: Clean the build outputs
     cmds:
       - '{{.PYTHON}} scripts/idf.py clean'

@@ -86,6 +86,22 @@ class NfcTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     nfc.main(["--port", "COM3", "read-uri"])
 
+    def test_write_uri_uses_longest_prefix_code(self):
+        self.assertEqual(nfc.uri_ndef("https://nes.rocks"),
+                         bytes.fromhex("D1010A55046E65732E726F636B73"))
+        self.assertEqual(nfc.uri_ndef("https://www.a.b")[4], 0x02)
+        self.assertEqual(nfc.uri_ndef("ftp://ftp.a")[4], 0x08)
+        self.assertEqual(nfc.uri_ndef("geo:1,2")[4:], b"\x00geo:1,2")
+        self.assertEqual(len(nfc.uri_ndef("https://" + "x" * 137)), 142)
+        with self.assertRaises(ValueError):
+            nfc.uri_ndef("https://" + "x" * 138)
+        port = FakePort(b"OK\n")
+        with patch.object(nfc.serial, "Serial", return_value=port), \
+             patch("sys.stdout", new_callable=io.StringIO):
+            nfc.main(["--port", "COM3", "write-uri", "04010203040506", "https://nes.rocks"])
+        self.assertEqual(port.command,
+                         b"WRITE 04010203040506 D1010A55046E65732E726F636B73\n")
+
     def test_write_text_includes_expected_uid(self):
         port = FakePort(b"OK\n")
         with patch.object(nfc.serial, "Serial", return_value=port), \

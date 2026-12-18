@@ -1,6 +1,9 @@
 #include "sdkconfig.h"
 
-#if CONFIG_IDF_TARGET_ESP32C6
+#if !CONFIG_IDF_TARGET_ESP32C6
+#error "This project supports ESP32-C6 only"
+#endif
+
 #include <cstdio>
 #include <cstring>
 
@@ -254,24 +257,3 @@ extern "C" void app_main()
         }
     }
 }
-
-#elif CONFIG_IDF_TARGET_ESP32C5
-#include "driver/gpio.h"
-#include "esp_check.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-
-extern "C" void app_main()
-{
-    ESP_ERROR_CHECK(gpio_reset_pin(GPIO_NUM_27));
-    ESP_ERROR_CHECK(gpio_set_direction(GPIO_NUM_27, GPIO_MODE_OUTPUT));
-    while (true) {
-        ESP_ERROR_CHECK(gpio_set_level(GPIO_NUM_27, 0));
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        ESP_ERROR_CHECK(gpio_set_level(GPIO_NUM_27, 1));
-        vTaskDelay(pdMS_TO_TICKS(1000));
-    }
-}
-#else
-#error "This project supports ESP32-C5 and ESP32-C6 only"
-#endif

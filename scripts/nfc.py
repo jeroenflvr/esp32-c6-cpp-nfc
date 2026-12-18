@@ -36,6 +36,17 @@ URI_PREFIXES = (
 )
 
 
+def uri_ndef(uri):
+    if not uri:
+        raise ValueError("URI is empty")
+    code = max(range(len(URI_PREFIXES)),
+               key=lambda i: len(URI_PREFIXES[i]) if uri.startswith(URI_PREFIXES[i]) else -1)
+    payload = bytes([code]) + uri[len(URI_PREFIXES[code]):].encode("utf-8")
+    if len(payload) + 4 > MAX_NDEF:
+        raise ValueError("NDEF message exceeds 142 bytes")
+    return b"\xd1\x01" + bytes([len(payload)]) + b"U" + payload
+
+
 def ndef_records(message):
     """Return (TNF, type, payload) for every record in an NDEF message."""
     records = []
@@ -125,11 +136,19 @@ def main(argv=None):
     text = commands.add_parser("write-text", help="write a UTF-8 NDEF text record")
     text.add_argument("uid", help="7-byte tag UID from read")
     text.add_argument("text")
+    uri = commands.add_parser("write-uri", help="write an NDEF URI record, e.g. a link")
+    uri.add_argument("uid", help="7-byte tag UID from read")
+    uri.add_argument("uri")
     args = parser.parse_args(argv)
 
-    if args.command in ("write-hex", "write-text"):
+    if args.command.startswith("write"):
         uid = parse_hex(args.uid, 7).hex().upper()
-        message = parse_hex(args.message) if args.command == "write-hex" else text_ndef(args.text)
+        if args.command == "write-hex":
+            message = parse_hex(args.message)
+        elif args.command == "write-text":
+            message = text_ndef(args.text)
+        else:
+            message = uri_ndef(args.uri)
         if len(message) > MAX_NDEF:
             raise ValueError("NDEF message exceeds 142 bytes")
         request = f"WRITE {uid} {message.hex().upper()}"
