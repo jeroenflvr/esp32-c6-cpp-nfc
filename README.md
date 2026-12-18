@@ -2,7 +2,7 @@
 
 Native ESP-IDF firmware for a XIAO ESP32-C6 and an RC522 reader. A PC sends
 USB serial commands to read and write NDEF messages on NTAG213 tags. The
-ESP32-C5 build retains the original LED blink example.
+ESP32-C5 build retains the original LED blink example from the [template](https://github.com/jeroenflvr/xiao-esp32-starter).
 
 ## Wiring
 
