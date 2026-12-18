@@ -10,7 +10,9 @@ int main()
     uint8_t output[ndef::memory_size];
     uint8_t data[ndef::max_message_size];
     size_t start = 0;
-    for (size_t i = 0; i < sizeof(data); ++i) data[i] = static_cast<uint8_t>(i);
+    for (size_t i = 0; i < sizeof(data); ++i) {
+        data[i] = static_cast<uint8_t>(i);
+    }
 
     for (size_t length : {size_t(0), size_t(1), size_t(2), size_t(3),
                           size_t(4), size_t(141), size_t(142)}) {
@@ -21,7 +23,9 @@ int main()
         assert(ndef::read(output, message, actual) == ndef::Result::ok);
         assert(actual == length);
         assert(std::memcmp(message, data, length) == 0);
-        if (length < ndef::max_message_size) assert(output[2 + length] == 0xfe);
+        if (length < ndef::max_message_size) {
+            assert(output[2 + length] == 0xfe);
+        }
     }
     assert(ndef::prepare_write(memory, data, 143, output, start) == ndef::Result::too_large);
     memory[0] = 0x04;
