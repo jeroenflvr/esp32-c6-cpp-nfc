@@ -1,0 +1,61 @@
+version: '3'
+
+vars:
+  PYTHON: '{{if eq OS "windows"}}python{{else}}python3{{end}}'
+
+env:
+  BOARD: '{{.BOARD | default "esp32c5"}}'
+  PORT: '{{.PORT | default ""}}'
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - task --list
+
+  init:
+    desc: Rename a project created from this template (optional NAME, default is the folder name)
+    env:
+      NAME: '{{.NAME | default ""}}'
+    cmds:
+      - '{{.PYTHON}} scripts/init.py'
+
+  setup:
+    desc: Install the pinned ESP-IDF and its tools for both boards
+    cmds:
+      - '{{.PYTHON}} scripts/idf.py setup'
+
+  build:
+    desc: Build firmware (BOARD=esp32c5 or esp32c6)
+    cmds:
+      - '{{.PYTHON}} scripts/idf.py build'
+
+  flash:
+    desc: Build and flash firmware (optional PORT)
+    cmds:
+      - '{{.PYTHON}} scripts/idf.py flash'
+
+  monitor:
+    desc: Open the serial monitor (optional PORT)
+    cmds:
+      - '{{.PYTHON}} scripts/idf.py monitor'
+
+  flash:monitor:
+    desc: Build, flash and open the serial monitor
+    cmds:
+      - '{{.PYTHON}} scripts/idf.py flash-monitor'
+
+  menuconfig:
+    desc: Configure the selected board
+    cmds:
+      - '{{.PYTHON}} scripts/idf.py menuconfig'
+
+  test:
+    desc: Test the Task/ESP-IDF launcher
+    cmds:
+      - '{{.PYTHON}} -m unittest discover -s tests'
+
+  clean:
+    desc: Clean the selected board's build outputs
+    cmds:
+      - '{{.PYTHON}} scripts/idf.py clean'
