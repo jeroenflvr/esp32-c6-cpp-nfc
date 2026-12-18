@@ -7,6 +7,14 @@ from scripts import idf
 
 
 class LauncherTests(unittest.TestCase):
+    def test_default_board_is_esp32c6(self):
+        with patch.dict(os.environ, {}, clear=True), \
+             patch.object(idf.sys, "argv", ["idf.py", "build"]), \
+             patch.object(idf, "idf_environment", return_value={"IDF_PYTHON_ENV_PATH": "venv"}), \
+             patch.object(idf, "run") as run:
+            idf.main()
+        self.assertIn("IDF_TARGET=esp32c6", run.call_args.args[0])
+
     def test_selected_board_and_port_are_passed_as_arguments(self):
         for board in idf.TARGETS:
             with self.subTest(board=board):

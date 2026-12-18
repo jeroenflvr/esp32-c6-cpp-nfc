@@ -4,7 +4,7 @@ vars:
   PYTHON: '{{if eq OS "windows"}}python{{else}}python3{{end}}'
 
 env:
-  BOARD: '{{.BOARD | default "esp32c5"}}'
+  BOARD: '{{.BOARD | default "esp32c6"}}'
   PORT: '{{.PORT | default ""}}'
 
 tasks:
@@ -51,7 +51,7 @@ tasks:
       - '{{.PYTHON}} scripts/idf.py menuconfig'
 
   test:
-    desc: Test the Task/ESP-IDF launcher
+    desc: Test the launcher and PC utility
     cmds:
       - '{{.PYTHON}} -m unittest discover -s tests'
 

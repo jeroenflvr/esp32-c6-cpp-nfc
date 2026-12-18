@@ -1,30 +1,22 @@
-# XIAO ESP32-C5 / ESP32-C6 starter
+# esp32-c6-cpp-nfc
 
-Native C++ firmware using ESP-IDF v6.1.1, the stable release when this
-starter was created. It blinks the onboard user LED every half second:
-GPIO27 on the XIAO ESP32-C5 and GPIO15 on the XIAO ESP32-C6. Both LEDs are
-active-low. There is no Arduino runtime or network stack in the application.
+Native ESP-IDF firmware for a XIAO ESP32-C6 and an RC522 reader. A PC sends
+USB serial commands to read and write NDEF messages on NTAG213 tags. The
+ESP32-C5 build retains the original LED blink example.
 
-<!-- template:start -->
-## Create your project from this template
+## Wiring
 
-This repository is a GitHub template. Click **Use this template** >
-**Create a new repository** on GitHub, or run
-`gh repo create my-project --template jeroenflvr/xiao-esp32-starter --clone`.
-Then, in the new repository:
+| RC522 | XIAO ESP32-C6 | GPIO |
+|---|---|---|
+| 3.3V | 3V3 (not 5V) | |
+| GND | GND | |
+| RST | D2 | 2 |
+| SDA (SPI chip select) | D3 | 21 |
+| SCK | D8 | 19 |
+| MISO | D9 | 20 |
+| MOSI | D10 | 18 |
+| IRQ | not connected | |
 
-```text
-task init
-```
-
-`task init` renames the CMake project (and therefore the firmware binary) and
-the README title to the folder name, with characters other than letters,
-digits, `_` and `-` replaced by `_`. Pass a name explicitly with
-`task init NAME=my_project`. It also removes this section. It runs only once:
-it refuses to rename a project that is no longer called `xiao_starter`.
-Review and commit the changes, then continue with the prerequisites below.
-
-<!-- template:end -->
 ## Prerequisites
 
 Install [Task](https://taskfile.dev/installation/), Git and Python 3.10 or
@@ -87,7 +79,7 @@ ESP-IDF from EIM is not used and is not required. Keep EIM current with
 ```text
 task setup
 task build
-task flash:monitor
+task flash PORT=COM3
 ```
 
 `task setup` downloads ESP-IDF and installs its required compilers, build
@@ -96,11 +88,12 @@ directory. It may take several minutes and needs internet access and disk
 space. Rerun it to repair missing tool installations. Task, Git, Python and
 the operating-system packages above must be installed first.
 
-The default board is ESP32-C5. Select the ESP32-C6 and, if necessary, a port:
+The default board is ESP32-C6. Select a port if necessary; to build the
+original C5 LED example, select that board explicitly:
 
 ```text
-task build BOARD=esp32c6
-task flash:monitor BOARD=esp32c6 PORT=COM3
+task build
+task flash BOARD=esp32c6 PORT=COM3
 task flash:monitor BOARD=esp32c5 PORT=/dev/ttyACM0
 ```
 
@@ -108,20 +101,136 @@ Port autodetection is used if `PORT` is omitted. Linux users may need serial
 device permissions. Use a USB data cable; if flashing fails, hold BOOT while
 pressing RESET, release BOOT, then retry. Exit the monitor with Ctrl+].
 
-`task --list` shows all commands. `task test` checks the launcher.
+`task --list` shows all commands. Install the PC dependencies below before
+running `task test`.
 `task menuconfig BOARD=esp32c6` changes
 that board's configuration; `task clean` cleans its build. Builds and
 `sdkconfig` files are isolated under `build/esp32c5` and `build/esp32c6`.
 Configuration there is local and ignored: use `sdkconfig.defaults` and the
 per-target defaults to share project configuration. Changing defaults does not
-override settings already saved in a board's `sdkconfig`.
+override settings already saved in a board's `sdkconfig`. On an existing C6
+configuration, use `task menuconfig BOARD=esp32c6` to select the default UART
+as the primary console and **None** as the secondary console; the NFC protocol
+needs exclusive use of USB Serial/JTAG.
 
 The default configuration enables ESP-IDF's performance compiler optimization,
 uses 8 MB flash for C5 and 4 MB for C6, and leaves other IDF defaults intact.
-This is a starting point, not a performance benchmark; measure and tune for
-your application. The minimal build includes only declared component
-dependencies. Edit `main/main.cpp` and `main/CMakeLists.txt` to add code and
-ESP-IDF component dependencies.
+The minimal build includes only declared component dependencies. The RC522
+component is downloaded automatically during the first build.
+
+## PC utility
+
+Install the PC dependency with `python -m pip install -r requirements.txt`.
+Flash the C6, close any serial monitor, and hold one NTAG213 at the reader.
+For example, on Windows (replace `COM3` with the device's port):
+
+```powershell
+python scripts\nfc.py --port COM3 ping
+python scripts\nfc.py --port COM3 read
+python scripts\nfc.py --port COM3 read-text
+python scripts\nfc.py --port COM3 read-uri
+python scripts\nfc.py --port COM3 write-text 04010203040506 "Hello"
+python scripts\nfc.py --port COM3 write-hex 04010203040506 D101055402656E4869
+```
+
+Use the UID printed by `read`, not the example UID. `read` prints JSON with
+`uid` and `ndef_hex`; `write-hex` accepts an entire encoded NDEF message,
+not just its payload. The firmware treats those bytes as opaque and does not
+validate NDEF records. `write-text` creates one UTF-8 English text record;
+`read-text` prints the text of each text record on the tag, one per line, and
+fails if there is none. `read-uri` does the same for URI records, expanding
+the prefix code (for example `04` to `https://`).
+An NDEF message can contain at most 142 bytes (135 bytes of text for
+`write-text`), less any space used by TLVs before the NDEF TLV (137 bytes
+with the NXP factory Lock Control TLV).
+
+Only already NDEF-formatted, unprotected NTAG213 tags are supported; no
+formatting, password authentication, lock-bit changes, or other tag families
+are supported. Reads accept Type 2 TLVs. Writes keep any NULL, Lock Control
+and Memory Control TLVs before the NDEF TLV (as on factory-formatted NXP
+tags) and reject other TLVs before the terminator. A write
+replaces the existing message, checks the UID, and verifies the result. Keep
+the tag still until the reply: removing it or losing power mid-write can leave
+an empty or partially updated tag. Back up data before writing.
+
+## NDEF quick reference
+
+An NTAG213 stores its user memory as a list of TLV (type, length, value)
+blocks. Each block is a 1-byte type, a 1-byte length (or `FF` and a 2-byte
+length), then that many value bytes:
+
+| Type | Block |
+|---|---|
+| `00` | NULL padding (no length byte) |
+| `01` | Lock Control |
+| `02` | Memory Control |
+| `03` | NDEF message: the bytes `read` returns and `write-hex` takes |
+| `FE` | Terminator (no length byte) |
+
+For example, a factory-formatted NXP tag holding the `https://nes.rocks` link:
+
+```text
+01 03 A0 0C 34 | 03 0E D1 01 0A 55 04 6E 65 73 2E 72 6F 63 6B 73 | FE
+Lock Control   | NDEF TLV with a 14-byte message                 | Terminator
+```
+
+The firmware handles these TLVs. You only supply the NDEF message, which is
+a list of records. A single short record is laid out as:
+
+| Bytes | Field | Value |
+|---|---|---|
+| 1 | Header | `D1`: only record (MB and ME set), short record, well-known type |
+| 1 | Type length | `01` |
+| 1 | Payload length | Payload size in bytes |
+| 1 | Type | `54` (`T`, text) or `55` (`U`, URI) |
+| n | Payload | See below |
+
+Text payload: a status byte with the language-code length (`02`), the
+language code (`656E`, `en`), then UTF-8 text. `write-text` builds this
+record, so `Hi` becomes `D101055402656E4869`.
+
+URI payload: a prefix code followed by the rest of the URI. Common codes are
+`00` (no prefix), `01` `http://www.`, `02` `https://www.`, `03` `http://`,
+`04` `https://`, `05` `tel:` and `06` `mailto:`. For `https://nes.rocks`:
+
+```powershell
+python -c "u = 'nes.rocks'.encode(); print((b'\xd1\x01' + bytes([len(u) + 1]) + b'U\x04' + u).hex().upper())"
+python scripts\nfc.py --port COM3 write-hex 04010203040506 D1010A55046E65732E726F636B73
+```
+
+References:
+
+- [NFC Forum specifications](https://nfc-forum.org/build/specifications):
+  NDEF, the Text and URI record types, and the Type 2 Tag specification
+  (TLV blocks).
+- [NXP NTAG213/215/216 datasheet](https://www.nxp.com/docs/en/data-sheet/NTAG213_215_216.pdf):
+  memory map, capability container and the factory NDEF layout.
+- [Adafruit NDEF overview](https://learn.adafruit.com/adafruit-pn532-rfid-nfc/ndef):
+  an introduction to records and URI prefix codes.
+
+## Serial protocol
+
+The USB Serial/JTAG port uses ASCII lines terminated with LF (CRLF is also
+accepted), at 115200 baud. Send one command and wait for its single reply
+before sending the next. Hex is case-insensitive; replies use uppercase hex.
+No asynchronous tag events are sent.
+
+| Request | Successful reply |
+|---|---|
+| `PING` | `OK PONG` |
+| `READ` | `OK <14-digit-uid> <ndef-hex>` |
+| `WRITE <14-digit-uid> <ndef-hex>` | `OK` |
+
+An empty message has an empty final field, including the preceding space.
+Errors are `ERR <code>`: `COMMAND`, `ARGUMENT`, `TOO_LONG`, `BUSY`,
+`NO_TAG`, `TAG_TYPE`, `UID`, `CAPABILITY`, `LAYOUT`, `MALFORMED`,
+`TOO_LARGE`, `IO`, `VERIFY`, or `INTERNAL`. An `IO` or `VERIFY` error on a
+write does not guarantee that the tag is unchanged. Normal firmware logging
+uses the UART console, not the USB protocol port.
+
+`NO_TAG` means the RC522 has not detected a tag, not that the tag is empty.
+Keep the reader away from metal surfaces such as a laptop chassis, which
+detune its antenna so that tags no longer respond.
 
 The C6 has an antenna switch that native applications using Wi-Fi must
 configure: GPIO3 low enables it; GPIO14 selects the onboard antenna when low

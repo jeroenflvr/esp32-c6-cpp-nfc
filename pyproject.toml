@@ -1,0 +1,19 @@
+[project]
+name = "esp32-c6-cpp-nfc"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "jeroen", email = "jeroen@flexworks.eu" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "pyserial>=3.5,<4",
+]
+
+[project.scripts]
+esp32-c6-cpp-nfc = "esp32_c6_cpp_nfc:main"
+
+[build-system]
+requires = ["uv_build>=0.13.17,<0.14.0"]
+build-backend = "uv_build"

@@ -84,7 +84,7 @@ def main():
     }
     if action not in actions:
         raise RuntimeError(f"Unknown action: {action}")
-    board = os.environ.get("BOARD", "esp32c5")
+    board = os.environ.get("BOARD", "esp32c6")
     if board not in TARGETS:
         raise RuntimeError(f"Unsupported BOARD {board!r}; choose esp32c5 or esp32c6")
 
