@@ -4,13 +4,10 @@
 
 namespace ndef {
 namespace {
-constexpr uint8_t tlv_null = 0x00;
-constexpr uint8_t tlv_lock_control = 0x01;
-constexpr uint8_t tlv_memory_control = 0x02;
-constexpr uint8_t tlv_ndef = 0x03;
-constexpr uint8_t tlv_terminator = 0xfe;
 constexpr uint8_t long_length = 0xff;
-}
+constexpr size_t short_header_size = 2;
+constexpr size_t long_length_size = 2;
+} // namespace
 
 Result read(const uint8_t (&memory)[memory_size], const uint8_t *&message, size_t &length)
 {
@@ -29,11 +26,11 @@ Result read(const uint8_t (&memory)[memory_size], const uint8_t *&message, size_
 
         size_t size = memory[pos++];
         if (size == long_length) {
-            if (pos + 2 > memory_size) {
+            if (pos + long_length_size > memory_size) {
                 return Result::malformed;
             }
             size = (static_cast<size_t>(memory[pos]) << 8) | memory[pos + 1];
-            pos += 2;
+            pos += long_length_size;
         }
         if (size > memory_size - pos) {
             return Result::malformed;
@@ -69,7 +66,7 @@ Result prepare_write(const uint8_t (&memory)[memory_size], const uint8_t *messag
         } else if (memory[pos + 1] == long_length) {
             return Result::unsupported;
         } else {
-            pos += 2 + memory[pos + 1];
+            pos += short_header_size + memory[pos + 1];
         }
     }
 
@@ -82,10 +79,11 @@ Result prepare_write(const uint8_t (&memory)[memory_size], const uint8_t *messag
     if (pos + 1 == memory_size) {
         return Result::malformed;
     }
-    if (memory[pos + 1] == long_length) {
+    const uint8_t old_size = memory[pos + 1];
+    if (old_size == long_length) {
         return Result::unsupported;
     }
-    const size_t old_end = pos + 2 + memory[pos + 1];
+    const size_t old_end = pos + short_header_size + old_size;
     if (old_end > memory_size) {
         return Result::malformed;
     }
@@ -96,21 +94,22 @@ Result prepare_write(const uint8_t (&memory)[memory_size], const uint8_t *messag
             return Result::unsupported;
         }
     }
-    if (length > memory_size - pos - 2) {
+    if (length > memory_size - pos - short_header_size) {
         return Result::too_large;
     }
 
+    const size_t end = pos + short_header_size + length;
     std::memset(output, 0, memory_size);
     std::memcpy(output, memory, pos);
     output[pos] = tlv_ndef;
     output[pos + 1] = static_cast<uint8_t>(length);
     if (length > 0) {
-        std::memcpy(output + pos + 2, message, length);
+        std::memcpy(output + pos + short_header_size, message, length);
     }
-    if (pos + 2 + length < memory_size) {
-        output[pos + 2 + length] = tlv_terminator;
+    if (end < memory_size) {
+        output[end] = tlv_terminator;
     }
     start = pos;
     return Result::ok;
 }
-}
+} // namespace ndef

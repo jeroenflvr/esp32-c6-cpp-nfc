@@ -1,3 +1,6 @@
+// The checks call the functions under test inside assert(), so it must stay enabled.
+#undef NDEBUG
+
 #include "../main/ndef.h"
 
 #include <cassert>
